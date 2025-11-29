@@ -1,0 +1,12 @@
+customtkinter>=5.2.0
+Pillow>=10.0.0
+SpeechRecognition>=3.10.0
+pyttsx3>=2.90
+google-genai>=0.2.0
+pyaudio>=0.2.14
+yt-dlp>=2023.12.30
+pygame>=2.5.0
+python-dotenv>=1.0.0
+pywin32>=306; sys_platform == "win32"
+# Optional: python-vlc>=3.0.20123 (requires VLC player installed)
+
