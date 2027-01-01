@@ -1,9 +1,10 @@
-import threading
 import os
-import sys
-import time
-import io
 import platform
+import re
+import sys
+import threading
+import time
+
 from dotenv import load_dotenv
 
 # Load environment variables from .env file
@@ -35,7 +36,7 @@ except ImportError:
     sys.exit(1)
 
 try:
-    from PIL import Image, ImageTk, ImageSequence
+    from PIL import Image, ImageSequence
 except ImportError:
     print("Error: Pillow not installed. Run: pip install Pillow")
     sys.exit(1)
@@ -56,6 +57,9 @@ try:
 except ImportError:
     print("⚠️  pygame not installed. Music playback will be limited.")
     print("   Install with: pip install pygame")
+    pygame_available = False
+except pygame.error as e:
+    print(f"⚠️  No audio device found, so music can't play: {e}")
     pygame_available = False
 
 try:
@@ -78,7 +82,7 @@ if platform.system() == 'Windows':
 
 # Configuration - Load from .env file
 API_KEY = os.getenv("GEMINI_API_KEY")
-MODEL = "gemini-2.0-flash"
+MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
 # Initialize clients
 if API_KEY:
@@ -169,106 +173,6 @@ def set_speaking_state(speaking):
 tts_lock = threading.Lock()
 tts_queue = []
 tts_processing = False
-
-def _speak_in_thread(text_to_speak):
-    """Run TTS - create fresh engine in thread with proper COM initialization"""
-    global is_speaking, engine
-    
-    com_initialized = False
-    tts_engine = None
-    
-    try:
-        # Initialize COM for Windows (REQUIRED for SAPI5 in threads)
-        try:
-            import pythoncom
-            pythoncom.CoInitialize()
-            com_initialized = True
-        except Exception as e:
-            print(f"⚠️  COM initialization failed: {e}")
-        
-        set_speaking_state(True)
-        if status_label:
-            root.after(0, lambda: status_label.configure(text="Status: Speaking..."))
-        
-        print(f"   → Speaking: {text_to_speak[:50]}...")
-        
-        # Create a NEW engine instance in this thread (required for COM)
-        try:
-            tts_engine = pyttsx3.init('sapi5')
-            
-            # Set properties exactly like the working engine
-            tts_engine.setProperty('rate', 150)
-            tts_engine.setProperty('volume', 1.0)
-            
-            # Set voice to match the working engine
-            try:
-                voices = tts_engine.getProperty('voices')
-                if voices and len(voices) > 0:
-                    # Use the same voice selection logic
-                    voice_set = False
-                    for voice in voices:
-                        if 'english' in voice.name.lower() or 'en' in voice.id.lower():
-                            tts_engine.setProperty('voice', voice.id)
-                            voice_set = True
-                            break
-                    if not voice_set:
-                        tts_engine.setProperty('voice', voices[0].id)
-            except:
-                pass
-            
-            # CRITICAL: Actually speak
-            tts_engine.say(text_to_speak)
-            tts_engine.runAndWait()  # This MUST complete for sound to play
-            
-            print("   ✓ Speech completed")
-            
-        except Exception as e:
-            print(f"❌ TTS Error creating engine: {e}")
-            import traceback
-            traceback.print_exc()
-            
-            # Fallback: Try using global engine via main thread
-            if engine:
-                try:
-                    print("   → Trying fallback with global engine...")
-                    def speak_fallback():
-                        try:
-                            engine.say(text_to_speak)
-                            engine.runAndWait()
-                            print("   ✓ Speech completed (fallback)")
-                        except Exception as e2:
-                            print(f"❌ Fallback failed: {e2}")
-                    root.after(0, speak_fallback)
-                    time.sleep(len(text_to_speak) * 0.1 + 2)
-                except Exception as e2:
-                    print(f"❌ Fallback error: {e2}")
-        
-        set_speaking_state(False)
-        if status_label:
-            root.after(0, lambda: status_label.configure(text="Status: Ready - Listening..."))
-        
-    except Exception as e:
-        print(f"❌ TTS Error: {e}")
-        import traceback
-        traceback.print_exc()
-        set_speaking_state(False)
-    finally:
-        # Clean up
-        if tts_engine:
-            try:
-                tts_engine.stop()
-            except:
-                pass
-            try:
-                del tts_engine
-            except:
-                pass
-        if com_initialized:
-            try:
-                import pythoncom
-                pythoncom.CoUninitialize()
-            except:
-                pass
 
 def _process_tts_queue():
     """Process TTS queue - use global engine in main thread to ensure sound works"""
@@ -747,11 +651,9 @@ def play_audio_stream(video_info):
         }
         
         # Download audio
-        downloaded = False
         try:
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                 ydl.download([url])
-                downloaded = True
         except Exception as e:
             print(f"❌ Download failed: {e}")
             speak("Sorry, I couldn't download the song.")
@@ -830,11 +732,6 @@ def play_audio_stream(video_info):
                     state = vlc_player.get_state()
                     if state == vlc.State.Ended or state == vlc.State.Stopped:
                         break
-                    if paused:
-                        vlc_player.pause()
-                    else:
-                        if state == vlc.State.Paused:
-                            vlc_player.play()
                     time.sleep(0.1)
                 
                 # Stop and cleanup
@@ -876,14 +773,8 @@ def play_audio_stream(video_info):
                 
                 # Play until finished or stopped
                 while is_playing:
-                    if paused:
-                        wmp_player.controls.pause()
-                    else:
-                        if wmp_player.playState == 1:  # Stopped
-                            break
-                        elif wmp_player.playState == 2:  # Paused
-                            if not paused:
-                                wmp_player.controls.play()
+                    if not paused and wmp_player.playState == 1:  # Stopped
+                        break
                     time.sleep(0.1)
                 
                 # Stop and cleanup
@@ -1022,74 +913,72 @@ def stop_music():
         root.after(0, lambda: update_status("Music stopped"))
     print("⏹️  Music stopped")
 
-def pause_music():
-    """Pause/resume music"""
-    global paused, is_playing, pause_btn, vlc_player, wmp_player
-    if is_playing:
-        if paused:
-            try:
-                if pygame_available:
-                    try:
-                        if pygame.mixer.music.get_busy():
-                            pygame.mixer.music.unpause()
-                    except:
-                        pass
-                elif vlc_player:
-                    vlc_player.play()
-                elif wmp_player:
-                    wmp_player.controls.play()
-                paused = False
-                speak("Music resumed")
-                if music_status_label:
-                    root.after(0, lambda: music_status_label.configure(text=f"Now Playing: {current_song or 'Unknown'}"))
-                if pause_btn:
-                    root.after(0, lambda: pause_btn.configure(text="⏸"))
-            except:
-                pass
+def set_paused(pause):
+    """Pause or resume whichever player is playing. Returns False when it did not work."""
+    global paused
+    if not is_playing or pause == paused:
+        return False
+    try:
+        if vlc_player:
+            vlc_player.set_pause(1 if pause else 0)
+        elif wmp_player:
+            if pause:
+                wmp_player.controls.pause()
+            else:
+                wmp_player.controls.play()
+        elif pause:
+            paused = True  # set first, because pygame says "not playing" while paused
+            pygame.mixer.music.pause()
         else:
-            try:
-                if pygame_available:
-                    pygame.mixer.music.pause()
-                elif vlc_player:
-                    vlc_player.pause()
-                elif wmp_player:
-                    wmp_player.controls.pause()
-                paused = True
-                speak("Music paused")
-                if music_status_label:
-                    root.after(0, lambda: music_status_label.configure(text=f"Paused: {current_song or 'Unknown'}"))
-                if pause_btn:
-                    root.after(0, lambda: pause_btn.configure(text="▶"))
-            except:
-                pass
-    else:
+            pygame.mixer.music.unpause()
+        paused = pause
+    except Exception as e:
+        print(f"❌ Could not pause or resume: {e}")
+        return False
+
+    label = "Paused" if pause else "Now Playing"
+    song = current_song or "Unknown"
+    if music_status_label:
+        root.after(0, lambda: music_status_label.configure(text=f"{label}: {song}"))
+    if pause_btn:
+        root.after(0, lambda: pause_btn.configure(text="▶" if pause else "⏸"))
+    return True
+
+def pause_music():
+    """Pause/resume button"""
+    if not is_playing:
         speak("No music is currently playing.")
+    elif set_paused(not paused):
+        speak("Music paused" if paused else "Music resumed")
+
+def find_command(text):
+    """Decide what the user wants: play, pause, resume, stop or None (ask the AI)"""
+    words = text.lower()
+    # "Play ..." is checked first, so songs with words like "stop" in the name still play.
+    if re.match(r"(please |jarvis |jaarvis |hey |can you )*play\b", words):
+        return "play"
+    if re.match(r"(please )?pause\b", words):
+        return "pause"
+    if re.match(r"(please )?resume\b", words):
+        return "resume"
+    if re.search(r"\bstop( the)? (music|song)\b", words) or words.strip() == "stop":
+        return "stop"
+    return None
 
 def process_query(text):
-    """Process user query and determine action"""
-    text_lower = text.lower()
-    
-    # Check for music/song requests
-    music_keywords = ["play", "song", "music", "youtube"]
-    if any(keyword in text_lower for keyword in music_keywords):
+    """Run a music command. Returns False when the AI should answer instead."""
+    command = find_command(text)
+    if command == "play":
         play_youtube_song(text)
-        return True
-    
-    # Check for pause/stop commands
-    if any(word in text_lower for word in ["pause", "pause music", "pause song"]):
-        pause_music()
-        return True
-    
-    if any(word in text_lower for word in ["stop music", "stop song", "stop the music"]):
+    elif command == "stop":
         stop_music()
         speak("Music stopped")
-        return True
-    
-    if any(word in text_lower for word in ["resume", "resume music", "resume song"]):
-        pause_music()  # Toggle pause/resume
-        return True
-    
-    return False
+    elif command in ("pause", "resume"):
+        if not is_playing:
+            speak("No music is currently playing.")
+        elif set_paused(command == "pause"):
+            speak("Music paused" if command == "pause" else "Music resumed")
+    return command is not None
 
 def get_ai_response(text):
     """Get response from Gemini AI"""
@@ -1167,7 +1056,7 @@ def listen_loop():
                 update_status(f"Heard: {text[:35]}...")
                 
                 # Check for exit commands
-                if any(word in text.lower() for word in ["exit", "stop listening", "quit", "goodbye"]):
+                if re.search(r"\b(exit|stop listening|quit|goodbye)\b", text.lower()):
                     print("Goodbye!")
                     speak("Goodbye! Have a great day!")
                     running = False

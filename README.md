@@ -2,14 +2,16 @@
 
 ![Jaarvis Preview](jaarvis_preview.png)
 
-A sophisticated, feature-rich AI voice assistant built with Python. Jaarvis combines cutting-edge speech recognition, AI-powered responses, and music streaming capabilities into a unified voice-controlled interface.
+A voice assistant for Windows built with Python. It listens, answers questions with Google Gemini and plays songs.
+
+> This is a learning project. It is not meant for business use.
 
 ## ✨ Features
 
 ### Core Capabilities
-- **🎤 Voice Recognition**: Real-time speech-to-text using Google Cloud Speech Recognition
-- **🧠 AI Responses**: Context-aware conversational responses powered by Google Gemini 2.0 Flash
-- **🔊 Text-to-Speech**: Multiple fallback TTS engines for maximum reliability:
+- **🎤 Voice Recognition**: Real-time speech-to-text using Google Speech Recognition
+- **🧠 AI Responses**: Short spoken answers from Google Gemini
+- **🔊 Text-to-Speech**: Multiple fallback ways to speak:
   - WAV file rendering + `winsound` playback (most reliable on Windows)
   - Main-thread pyttsx3 SAPI5 engine
   - Queued TTS with worker threads
@@ -22,23 +24,24 @@ A sophisticated, feature-rich AI voice assistant built with Python. Jaarvis comb
 - **Multi-format Audio Support**: Compatible with MP3, OGG, WAV, WebM, M4A, and more via VLC
 - **Ambient Noise Adaptation**: Automatic microphone calibration for varying environments
 - **Threaded Operations**: Non-blocking music playback and speech synthesis
-- **Graceful Fallbacks**: Cascading TTS methods ensure audio output on any system
+- **Graceful Fallbacks**: Tries another way to speak when one fails
 - **Self-Aware Listening**: Prevents microphone from capturing its own speech while speaking
-- **Error Handling**: Comprehensive exception handling with user-friendly error messages
+- **Error Handling**: Shows a message when something goes wrong
 
 ## 🚀 Quick Start
 
 ### Prerequisites
-- **Python 3.8+**
-- **Windows OS** (primary support; Linux/Mac require driver adjustments)
+- **Python 3.10+**
+- **Windows OS** (the voice uses Windows SAPI5)
 - **Internet Connection** (for AI responses and music search)
 - **Microphone & Speakers**
 
 ### Installation
 
-1. **Clone or Download the Repository**
+1. **Clone the Repository**
    ```powershell
-   cd c:\Users\Bharti\OneDrive\Desktop\Jaarvis
+   git clone https://github.com/BhartiThapa02/jaarvis-python-customtkinter.git
+   cd jaarvis-python-customtkinter
    ```
 
 2. **Create a Virtual Environment (Recommended)**
@@ -54,26 +57,18 @@ A sophisticated, feature-rich AI voice assistant built with Python. Jaarvis comb
 
 4. **Configure API Key**
    - Obtain a Google Gemini API key from [Google AI Studio](https://aistudio.google.com/)
-   - Open `Jaarvis.py` and locate line ~75:
-     ```python
-     API_KEY = "YOUR_API_KEY_HERE"
-     ```
-   - Replace with your actual API key
+   - Copy `.env.example` to `.env` and write your key after `GEMINI_API_KEY=`
 
 5. **Install System Dependencies (Windows)**
    - **VLC** (optional, for advanced audio format support):
      - Download from [videolan.org](https://www.videolan.org/vlc/)
      - Install to default location
-   - **PyAudio** (may require Microsoft C++ Build Tools):
-     ```powershell
-     pip install pipwin
-     pipwin install pyaudio
-     ```
+   - **PyAudio** is installed with `requirements.txt`
 
 ### Running the Application
 
 ```powershell
-python Jaarvis.py
+python jaarvis.py
 ```
 
 The GUI will launch with the Jaarvis AI interface. Click the **▶ START** button to begin listening.
@@ -118,15 +113,15 @@ Use natural language to control music:
 ## ⚙️ Configuration
 
 ### Environment Variables
-Add to `Jaarvis.py` as needed:
+Set these in `.env`:
 
-```python
-API_KEY = "YOUR_GEMINI_API_KEY"  # Required for AI features
-MODEL = "gemini-2.0-flash"        # AI model (default: latest Flash)
+```
+GEMINI_API_KEY=your_key
+GEMINI_MODEL=gemini-3.5-flash-lite   # optional
 ```
 
 ### Audio Settings
-Modify in `Jaarvis.py` (lines ~150-160):
+Modify in `jaarvis.py`:
 
 ```python
 engine.setProperty('rate', 150)      # Speech rate (words/min)
@@ -151,7 +146,7 @@ recognizer.adjust_for_ambient_noise(source, duration=0.3)  # Increase duration f
 | `Pillow` | Latest | Image/GIF support |
 | `yt-dlp` | Latest | YouTube audio download |
 | `pygame` | Latest | Audio playback |
-| `python-vlc` | Latest | Advanced format support |
+| `python-vlc` | Optional | More audio formats |
 
 Install all at once:
 ```powershell
@@ -191,8 +186,7 @@ pip install -r requirements.txt
 1. Verify microphone is connected and enabled in Windows Settings
 2. Install PyAudio:
    ```powershell
-   pip install pipwin
-   pipwin install pyaudio
+   pip install pyaudio
    ```
 3. Test microphone:
    ```python
@@ -212,7 +206,7 @@ pip install -r requirements.txt
    - Edit `listen_loop()` → `adjust_for_ambient_noise(source, duration=0.5)`
 2. Speak clearly and at normal volume
 3. Reduce background noise
-4. Check internet connection (Google Cloud API requires connectivity)
+4. Check internet connection (speech recognition needs it)
 
 ### Music Won't Play
 
@@ -237,18 +231,19 @@ pip install -r requirements.txt
 
 **Solutions**:
 1. Obtain key from [Google AI Studio](https://aistudio.google.com/)
-2. Ensure key is correctly placed in `Jaarvis.py` line ~75
+2. Check that `GEMINI_API_KEY` is set in `.env`
 3. Check for typos or extra spaces
 4. Verify API has appropriate permissions
 
 ## 📁 File Structure
 
 ```
-Jaarvis/
-├── Jaarvis.py           # Main application
+jaarvis-python-customtkinter/
+├── jaarvis.py           # Main application
+├── .env.example         # Copy to .env and add your API key
 ├── README.md            # This file
 ├── requirements.txt     # Python dependencies
-├── jarvis.gif           # Optional: GIF animation for UI
+├── Jaarvis.gif          # Animation shown in the window
 └── temp_audio.*         # Auto-generated: temporary audio files (cleaned up)
 ```
 
@@ -279,8 +274,8 @@ speak_and_wait() (queued worker)
 
 ## 🛡️ Security & Privacy
 
-- **API Key**: Store securely; never commit to version control
-- **Speech Data**: Google Cloud processes speech per their [privacy policy](https://policies.google.com/privacy)
+- **API Key**: Kept in `.env`, which is never uploaded to GitHub
+- **Speech Data**: Google processes speech per their [privacy policy](https://policies.google.com/privacy)
 - **Local Processing**: Audio files are temporary and auto-deleted
 - **No Cloud Storage**: Music and responses are not persisted
 
@@ -293,9 +288,9 @@ To extend Jaarvis:
 3. **Music Sources**: Add providers in `search_youtube_song()`
 4. **GUI Enhancements**: Modify CustomTkinter layout in bottom section
 
-## 📝 License
+## 📝 Use
 
-Open source. Modify and distribute freely with attribution.
+This project is for learning. Please follow YouTube's terms when you use the music feature.
 
 ## 🐛 Known Limitations
 
@@ -304,24 +299,6 @@ Open source. Modify and distribute freely with attribution.
 - **GUI Rendering**: CTk may require updated graphics drivers on older systems
 - **Audio Formats**: Some formats need VLC; WebM/M4A have limited support without it
 
-## 🚀 Performance Optimization
+## 👩‍💻 Author
 
-For better performance:
-1. Use SSD for faster temporary file I/O
-2. Reduce ambient noise calibration time if using quiet environment
-3. Limit concurrent API calls (current design is single-query)
-4. Increase timeout values if using slower internet
-
-## 📞 Support & Feedback
-
-For issues, suggestions, or contributions:
-1. Check this README's Troubleshooting section
-2. Review console output for diagnostic messages
-3. Test individual components (TTS, speech recognition, etc.) separately
-4. Ensure all dependencies are correctly installed
-
----
-
-**Version**: 1.0    
-**Status**: Production Ready ✅
-
+Bharti Thapa · [@BhartiThapa02](https://github.com/BhartiThapa02)
